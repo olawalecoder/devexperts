@@ -183,3 +183,18 @@ test('sign-in return path accepts only local question URLs', () => {
     assert.equal(questionReturnPath(`?callbackUrl=${encodeURIComponent(target)}`), '/');
   }
 });
+
+
+test('secure renderer preserves markdown and fenced code while blocking JavaScript expressions', async () => {
+  const { compileMDX } = await import('next-mdx-remote/rsc');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const { content } = await compileMDX({
+    source: '# Public heading\n\n- First item\n- Second item\n\n```js\nconst value = { public: true };\n```\n\n{(() => { throw new Error("must not execute visitor content") })()}',
+    options: { blockJS: true, blockDangerousJS: true },
+  });
+  const html = renderToStaticMarkup(content);
+  assert.match(html, /<h1>Public heading<\/h1>/);
+  assert.match(html, /<li>First item<\/li>/);
+  assert.match(html, /const value =/);
+  assert.doesNotMatch(html, /must not execute visitor content/);
+});
