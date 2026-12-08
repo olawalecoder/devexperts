@@ -10,6 +10,7 @@ import { ActionResponse, ErrorResponse } from "@/types/global";
 
 import action from "../handlers/action";
 import handleError from "../handlers/error";
+import { RequestError } from "../http-errors";
 import { AnswerServerSchema, GetAnswersSchema } from "../validations";
 
 
@@ -77,41 +78,42 @@ export async function getAnswers(params: GetAnswersParams): Promise<
     totalAnswers: number;
   }>
 > {
-  const validationResult = await action({
-    params,
-    schema: GetAnswersSchema,
-  });
-
-  if (validationResult instanceof Error) {
-    return handleError(validationResult) as ErrorResponse;
-  }
-
-  const { questionId, page = 1, pageSize = 10, filter } = params;
-
-  const skip = (Number(page) - 1) * pageSize;
-  const limit = pageSize;
-
-  let sortCriteria = {};
-
-  switch (filter) {
-    case "latest":
-      sortCriteria = { createdAt: -1 };
-      break;
-    case "oldest":
-      sortCriteria = { createdAt: 1 };
-      break;
-    case "popular":
-      sortCriteria = { upvotes: -1 };
-      break;
-    default:
-      sortCriteria = { createdAt: -1 };
-      break;
-  }
-
   try {
+    const validationResult = await action({
+      params,
+      schema: GetAnswersSchema,
+    });
+
+    if (validationResult instanceof Error) {
+      return handleError(validationResult) as ErrorResponse;
+    }
+
+    const { questionId, page = 1, pageSize = 10, filter } = params;
+
+    const skip = (Number(page) - 1) * pageSize;
+    const limit = pageSize;
+
+    let sortCriteria = {};
+
+    switch (filter) {
+      case "latest":
+        sortCriteria = { createdAt: -1 };
+        break;
+      case "oldest":
+        sortCriteria = { createdAt: 1 };
+        break;
+      case "popular":
+        sortCriteria = { upvotes: -1 };
+        break;
+      default:
+        sortCriteria = { createdAt: -1 };
+        break;
+    }
+
     const totalAnswers = await Answer.countDocuments({ question: questionId });
 
     const answers = await Answer.find({ question: questionId })
+      .select("_id author content createdAt")
       .populate("author", "_id name image")
       .sort(sortCriteria)
       .skip(skip)
@@ -127,7 +129,7 @@ export async function getAnswers(params: GetAnswersParams): Promise<
         totalAnswers,
       },
     };
-  } catch (error) {
-    return handleError(error) as ErrorResponse;
+  } catch {
+    return handleError(new RequestError(503, "We couldn't load the answers. Please try again shortly.")) as ErrorResponse;
   }
 }

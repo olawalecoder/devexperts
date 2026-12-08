@@ -6,7 +6,7 @@ import React from 'react'
 
 import {Button} from "@/components/ui/button";
 import {toast} from "@/hooks/use-toast";
-import ROUTES from "@/constants/routes";
+import { questionReturnPath } from "@/lib/question-return-path";
 
 
 const SocialAuthForm = () => {
@@ -15,8 +15,7 @@ const SocialAuthForm = () => {
     const handleSignIn = async (provider: "github" | "google" ) => {
         try {
             await signIn(provider, {
-                callbackUrl: ROUTES.HOME,
-                redirectUrl: false
+                redirectTo: questionReturnPath(window.location.search)
             });
         } catch (error) {
             console.log(error);
