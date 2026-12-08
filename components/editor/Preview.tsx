@@ -14,6 +14,7 @@ export const Preview = ({ content }: { content: string }) => {
     <section className="markdown prose grid break-words">
       <MDXRemote
         source={formattedContent}
+        options={{ blockJS: true, blockDangerousJS: true }}
         components={{
           pre: (props) => (
             <Code

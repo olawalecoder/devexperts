@@ -2,15 +2,17 @@ import { groq } from "@ai-sdk/groq";
 import { generateText } from "ai";
 import { NextResponse } from "next/server";
 
+import { auth } from "@/auth";
 import handleError from "@/lib/handlers/error";
-import { ValidationError } from "@/lib/http-errors";
+import { UnauthorizedError, ValidationError } from "@/lib/http-errors";
 import { AIAnswerSchema } from "@/lib/validations";
 import { APIErrorResponse } from "@/types/global";
 
 export async function POST(req: Request) {
-  const { question, content, userAnswer } = await req.json();
-
   try {
+    const session = await auth();
+    if (!session?.user?.id) throw new UnauthorizedError();
+    const { question, content, userAnswer } = await req.json();
     const validatedData = AIAnswerSchema.safeParse({
       question,
       content,

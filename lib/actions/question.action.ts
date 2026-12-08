@@ -7,10 +7,11 @@ import ROUTES from "@/constants/routes";
 import Question, {IQuestionDoc} from "@/database/question.model";
 import TagQuestion from "@/database/tag-question.model";
 import Tag, { ITagDoc } from "@/database/tag.model";
-import {ActionResponse, ErrorResponse, PaginatedSearchParams} from "@/types/global";
+import {ActionResponse, ErrorResponse, PaginatedSearchParams, Question as PublicQuestion} from "@/types/global";
 
 import action from "../handlers/action";
 import handleError from "../handlers/error";
+import { NotFoundError, RequestError } from "../http-errors";
 import {
     AskQuestionSchema,
     EditQuestionSchema,
@@ -190,31 +191,51 @@ export async function editQuestion(
     }
 }
 
+// Questions are already public in the feed. Keep this reader limited to public fields.
 export async function getQuestion(
     params: GetQuestionParams
-): Promise<ActionResponse<IQuestionDoc>> {
-    const validationResult = await action({
-        params,
-        schema: GetQuestionSchema,
-        authorize: true,
-    });
-
-    if (validationResult instanceof Error) {
-        return handleError(validationResult) as ErrorResponse;
+): Promise<ActionResponse<PublicQuestion>> {
+    if (!/^[a-f0-9]{24}$/i.test(params?.questionId ?? "")) {
+        return handleError(new NotFoundError("Question")) as ErrorResponse;
     }
 
-    const { questionId } = validationResult.params!;
-
     try {
-        const question = await Question.findById(questionId).populate("tags") .populate("author", "_id name image");
-
-        if (!question) {
-            throw new Error("Question not found");
+        const validationResult = await action({ params, schema: GetQuestionSchema });
+        if (validationResult instanceof Error) {
+            return handleError(validationResult) as ErrorResponse;
         }
 
-        return { success: true, data: JSON.parse(JSON.stringify(question)) };
-    } catch (error) {
-        return handleError(error) as ErrorResponse;
+        const question = await Question.findById(validationResult.params!.questionId)
+            .select("_id title content tags author createdAt upvotes answers views")
+            .populate("tags", "_id name")
+            .populate("author", "_id name image");
+
+        if (!question) {
+            return handleError(new NotFoundError("Question")) as ErrorResponse;
+        }
+
+        const publicQuestion = {
+            _id: question._id,
+            title: question.title,
+            content: question.content,
+            createdAt: question.createdAt,
+            upvotes: question.upvotes,
+            answers: question.answers,
+            views: question.views,
+            author: question.author && {
+                _id: question.author._id,
+                name: question.author.name,
+                image: question.author.image,
+            },
+            tags: question.tags.filter(Boolean).map((tag: ITagDoc) => ({
+                _id: tag._id,
+                name: tag.name,
+            })),
+        };
+        return { success: true, data: JSON.parse(JSON.stringify(publicQuestion)) };
+    } catch {
+        return handleError(new RequestError(503,
+            "We couldn't load this question. Please try again shortly.")) as ErrorResponse;
     }
 }
 
@@ -294,6 +315,7 @@ export async function incrementViews(
     const validationResult = await action({
       params,
       schema: IncrementViewsSchema,
+      authorize: true,
     });
   
     if (validationResult instanceof Error) {
